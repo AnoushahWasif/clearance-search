@@ -37,8 +37,8 @@ flowchart LR
 ## How a question is answered
 
 1. The API checks the session and opens a transaction with the user's id set for that transaction only.
-2. Two searches run: by words (PostgreSQL full-text) and by meaning (pgvector). Row-level security applies to both.
-3. The two result lists are merged by rank.
+2. Two searches run in one statement: by words (PostgreSQL full-text) and by meaning (pgvector). Row-level security applies to both.
+3. The two result lists are merged by rank. A chunk's place in each list counts 1 / (60 + place).
 4. If nothing scores well enough, the answer is "I couldn't find this in the documents you can open". The model isn't called.
 5. Otherwise the model gets the question and the chunks, and must give a source number for each claim.
 6. The API removes source numbers that weren't in the list it sent, then returns the answer.
@@ -51,9 +51,34 @@ flowchart LR
 | The app logs in as a role that doesn't own the tables and can't bypass the rules | Owners and superusers skip row-level security by default | Separate roles for migrations and for the app |
 | User id set per transaction | Pooled connections are reused, so a setting that stays on could carry one person's access to the next | Every query must run inside a transaction |
 | Word search and meaning search together | Words find exact names and codes; meaning finds rewordings | Two queries per question |
+| Exact search, no vector index | The index missed files people could read, see below | Slower for someone who can read a lot |
+| bge-small-en-v1.5 for meaning, run in the app with ONNX Runtime | 133 MB, 384 numbers per chunk, MIT licence, and it reads 512 tokens, enough for a normal chunk | English only |
+| The model file is pinned by version and SHA-256, checked at every start | A swapped file would change what people find | Updating it is a code change, and every chunk needs a new embedding |
 | Local models only | Free, and documents stay on the machine | Slower and weaker answers than a paid model |
 
-One known problem to measure: a vector index finds the nearest chunks first and the access rule removes some afterwards. Someone who can read very little could get too few results. pgvector's iterative scan is meant to fix this. I'll test it against an exact search.
+## Why there is no vector index
+
+A vector index finds the nearest chunks first, and the access rule removes the unreadable ones afterwards. I measured what that does with 50,000 made-up chunks in 1,000 files, on a GitHub Actions machine ([run](https://github.com/AnoushahWasif/clearance-search/actions/runs/52843268022), script in `measure/index_check.py`).
+
+Each question asks for 10 chunks, and is about something the person **can't** open:
+
+| Can read | Index alone | Index with pgvector's iterative scan | Exact search |
+|---|---|---|---|
+| 5 files | 0 found, 2 ms | 9.4 found on average, 57 ms | 10 found, 1 ms |
+| 50 files | 0 found, 1 ms | 10 found, 12 ms | 10 found, 6 ms |
+| 500 files | 0 found, 2 ms | 10 found, 3 ms | 10 found, 97 ms |
+
+- The index alone gives an empty list, though there are files the person could read.
+- The iterative scan fills the list, but only 8% to 54% of it matches the exact search. Part of that is the test data: when nothing readable is close to the question, many chunks are about equally far away.
+- For the person with 5 files, the iterative scan took 1 ms on a topic they can read and 57 ms on one they can't. That difference tells them hidden files exist. With exact search both took 1 ms.
+
+When the question is about something the person can read, the index is as good as exact search and faster. That doesn't make up for the rest.
+
+Exact search is only quick because of how the access rule is written. As `document_id in (...)`, PostgreSQL checked every chunk in the table. As `document_id = any (array(...))`, the same rule becomes a lookup in the primary key: 10 ms down to 1 ms for 5 files. For someone who can read half the files or more it's slightly slower than before.
+
+Word search can't use an index either. PostgreSQL won't run `@@` on a row before the access rule has passed it, because `@@` isn't marked as safe against leaking what it saw. A superuser could mark it safe, but that would weaken the rules for speed. The same lookup helps here: 8 ms down to 1 ms for 5 files.
+
+The whole search, both ways merged, takes 5 ms for someone with 5 files, 19 ms with 50, 239 ms with 500 and 378 ms with all 1,000. It grows with what the person can read. With far more text than this, the choice needs another look.
 
 ## Threat model (STRIDE)
 
@@ -66,7 +91,7 @@ One known problem to measure: a vector index finds the nearest chunks first and 
 | Denial of service | Huge uploads or floods of questions | Size, page and rate limits; time limit on the model |
 | Elevation of privilege | An employee changes a file's groups | Admin-only routes, plus a database rule on writes |
 
-Not covered: the database trusts the app to name the right person. Someone who can run their own SQL as the app could name anyone, so every query uses parameters and the user id only comes from the session. An admin can add themselves to a group, so the title-only rule stops accidents, not a dishonest admin. Response time could still hint that a hidden file exists. An injected document can still make an answer wrong for people allowed to read it.
+Not covered: the database trusts the app to name the right person. Someone who can run their own SQL as the app could name anyone, so every query uses parameters and the user id only comes from the session. An admin can add themselves to a group, so the title-only rule stops accidents, not a dishonest admin. Search reads only the person's own chunks, so its time says little about hidden files, but I haven't tried to prove that it says nothing. An injected document can still make an answer wrong for people allowed to read it.
 
 ## What gets measured
 
@@ -79,9 +104,9 @@ Test documents are a made-up company, plus one public search dataset so the qual
 
 ## Plan
 
-1. Repo, CI, tables, roles and access rules, with leak tests at the database level
-2. Upload and chunking for Markdown, text and PDF, with bad-file tests
-3. Word and meaning search, merged; the vector index check
+1. Repo, CI, tables, roles and access rules, with leak tests at the database level (done)
+2. Upload and chunking for Markdown, text and PDF, with bad-file tests (done)
+3. Word and meaning search, merged; the vector index check (done)
 4. Sign-in, groups, removing access takes effect on the next question
 5. Answers with checked sources, and refusals
 6. React app: ask, sources, admin
@@ -90,4 +115,4 @@ Test documents are a made-up company, plus one public search dataset so the qual
 
 ## Limits
 
-Runs locally with Docker Compose; no AWS and no paid models. English only at first. Scanned PDFs aren't read. Headers and footers printed on each PDF page end up in the chunks, and a sentence that runs over two pages is split between them.
+Runs locally with Docker Compose; no AWS and no paid models. English only at first. Scanned PDFs aren't read. Headers and footers printed on each PDF page end up in the chunks, and a sentence that runs over two pages is split between them. A chunk of more than 512 tokens, which takes unusual text such as long tables of numbers, is only searched by meaning up to that point; word search still covers all of it. Word search doesn't know that a rare word says more than a common one.

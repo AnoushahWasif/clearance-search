@@ -26,7 +26,11 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests
+      - run: uv run mypy src tests measure
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: model-${{ hashFiles('src/clearance_search/model.py') }}
       - name: Tests against a real PostgreSQL
         run: |
           POSTGRES_PASSWORD=$(openssl rand -hex 16)
@@ -34,6 +38,25 @@ jobs:
           export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5433/postgres"
           docker compose up --detach --wait db
           uv run pytest
+
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Check both indexes under the access rules
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          export POSTGRES_PASSWORD
+          export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5433/postgres"
+          docker compose up --detach --wait db
+          uv run python measure/index_check.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   audit:
     runs-on: ubuntu-24.04

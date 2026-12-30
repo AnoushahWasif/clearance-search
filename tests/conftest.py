@@ -12,6 +12,7 @@ from psycopg_pool import ConnectionPool
 
 from clearance_search.db import open_pool
 from clearance_search.migrate import APP, migrate
+from clearance_search.model import Embedder, default_folder, download
 
 VECTOR = "[" + ",".join(["0.1"] * 384) + "]"
 
@@ -51,6 +52,12 @@ def urls() -> Iterator[Urls]:
             yield Urls(admin, make_conninfo(admin, user=APP, password=password), password)
         finally:
             conn.execute(f"drop database {name} with (force)".encode())
+
+
+@pytest.fixture(scope="session")
+def embedder() -> Embedder:
+    download(default_folder())
+    return Embedder(default_folder())
 
 
 @pytest.fixture
