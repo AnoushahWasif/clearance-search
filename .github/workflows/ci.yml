@@ -26,7 +26,11 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests
+      - run: uv run mypy src tests measure
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: model-${{ hashFiles('src/clearance_search/model.py') }}
       - name: Tests against a real PostgreSQL
         run: |
           POSTGRES_PASSWORD=$(openssl rand -hex 16)
