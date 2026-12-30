@@ -48,11 +48,13 @@ create table chunks (
 -- Null when nobody is set, and null matches no row, so forgetting to set a user shows nothing.
 create function current_user_id() returns uuid
 language sql stable
-as $$ select nullif(current_setting('app.user_id', true), '')::uuid $$;
+return nullif(current_setting('app.user_id', true), '')::uuid;
 
+-- `return` ties this to the real admins table now. An `as $$...$$` body would look the name up on every call, and a
+-- temporary table called admins would win.
 create function is_admin() returns boolean
 language sql stable
-as $$ select exists (select from admins where user_id = current_user_id()) $$;
+return exists (select from admins where user_id = current_user_id());
 
 alter table users enable row level security;
 alter table admins enable row level security;
