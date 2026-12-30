@@ -1,0 +1,37 @@
+[project]
+name = "clearance-search"
+version = "0.1.0"
+description = "Document search that answers with sources, where PostgreSQL decides who can read what"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["psycopg[binary,pool]>=3.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# Packages less than a week old wait, including ones that come in with something else.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=clearance_search --cov-report=term-missing --cov-fail-under=90"
+filterwarnings = ["error"]
+
+[dependency-groups]
+dev = ["mypy", "pip-audit", "pytest", "pytest-cov", "ruff"]

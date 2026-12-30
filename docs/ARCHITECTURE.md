@@ -11,7 +11,7 @@ Many document chatbots search everything and filter afterwards, or tell the mode
 ## Who uses it
 
 - **Employee:** asks questions, opens the sources.
-- **Admin:** uploads files, sets which groups can read them, sees who asked what.
+- **Admin:** uploads files, sets which groups can read them, sees who asked what. Sees every title, but reads the text only through a group, like anyone else.
 
 ## Parts
 
@@ -58,7 +58,7 @@ One known problem to measure: a vector index finds the nearest chunks first and 
 | Denial of service | Huge uploads or floods of questions | Size, page and rate limits; time limit on the model |
 | Elevation of privilege | An employee changes a file's groups | Admin-only routes, plus a database rule on writes |
 
-Not covered: response time could still hint that a hidden file exists. An injected document can still make an answer wrong for people allowed to read it.
+Not covered: the database trusts the app to name the right person. Someone who can run their own SQL as the app could name anyone, so every query uses parameters and the user id only comes from the session. An admin can add themselves to a group, so the title-only rule stops accidents, not a dishonest admin. Response time could still hint that a hidden file exists. An injected document can still make an answer wrong for people allowed to read it.
 
 ## What gets measured
 
