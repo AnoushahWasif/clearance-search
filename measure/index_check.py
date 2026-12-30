@@ -168,7 +168,8 @@ def main() -> None:
         print("|---|---|---|---|---|---|---|---|")
         for rule, condition in RULES.items():
             admin.execute(f"alter policy read_shared on chunks using ({condition})".encode())
-            with psycopg.connect(app_url) as app:
+            # A prepared query keeps its first plan, so every way after the first would quietly run the same one.
+            with psycopg.connect(app_url, prepare_threshold=None) as app:
                 for name, count in READS.items():
                     readable = count * TOPICS // FILES
                     for kind, topics in (
