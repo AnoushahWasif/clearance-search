@@ -6,12 +6,16 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.168.4",
     "huggingface-hub>=2.8.0",
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",
     "psycopg[binary,pool]>=3.2",
     "pypdf>=7.4.2",
+    "python-multipart>=0.0.37",
     "tokenizers>=1.0",
+    "uvicorn>=0.58.0",
 ]
 
 [build-system]
@@ -45,4 +49,11 @@ addopts = "--strict-markers --cov=clearance_search --cov-report=term-missing --c
 filterwarnings = ["error"]
 
 [dependency-groups]
-dev = ["mypy", "pip-audit", "pytest", "pytest-cov", "ruff"]
+dev = [
+    "httpx2>=2.18.2",
+    "mypy",
+    "pip-audit",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
