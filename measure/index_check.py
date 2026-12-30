@@ -19,7 +19,9 @@ import numpy as np
 import psycopg
 from psycopg.conninfo import make_conninfo
 
+from clearance_search.db import open_pool
 from clearance_search.migrate import APP, migrate
+from clearance_search.search import search
 
 FILES, CHUNKS_PER_FILE, TOPICS, QUESTIONS, WANTED = 1000, 50, 200, 12, 10
 READS = {"5 files": 5, "5%": 50, "50%": 500, "all": 1000}
@@ -181,6 +183,20 @@ def main() -> None:
                             label = f"{rule} | {name} | {kind}"
                             report(app, label, people[name], questions, ["exact", "index", "index, iterative"])
                     report(app, f"{rule} | {name} | common words", people[name], [words] * QUESTIONS, ["words"])
+
+        # The rule is now the one the project uses. It has neither index.
+        admin.execute("drop index by_meaning, by_words")
+        print("\n| Reads | Whole search, median ms | Slowest ms |")
+        print("|---|---|---|")
+        with open_pool(app_url) as pool:
+            for name in READS:
+                took = []
+                for _ in range(QUESTIONS * 2):
+                    vector = near(rng, centres[rng.integers(TOPICS)]).tolist()
+                    began = time.perf_counter()
+                    search(pool, people[name], words, embed=lambda _, v=vector: v)
+                    took.append((time.perf_counter() - began) * 1000)
+                print(f"| {name} | {statistics.median(took):.0f} | {max(took):.0f} |", flush=True)
 
 
 if __name__ == "__main__":
