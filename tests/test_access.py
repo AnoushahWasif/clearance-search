@@ -211,3 +211,13 @@ def test_admin_cannot_make_admins_or_sign_as_someone_else(pool: ConnectionPool, 
         conn.execute("insert into admins values (%s)", (other,))
     with pytest.raises(InsufficientPrivilege), as_user(pool, world.admin) as conn:
         conn.execute("insert into documents (title, created_by) values ('x', %s)", (other,))
+
+
+def test_a_temporary_table_cannot_fake_an_admin(pool: ConnectionPool, world: World) -> None:
+    """PostgreSQL looks in temporary tables first, so a rule that finds `admins` by name could be handed a fake one."""
+    me = next(u for u in world.members if u != world.admin)
+    with as_user(pool, me) as conn:
+        conn.execute("create temporary table admins (user_id uuid) on commit drop")
+        conn.execute("insert into pg_temp.admins values (%s)", (me,))
+        assert conn.execute("select is_admin()").fetchone() == (False,)
+        assert ids(conn, "select id from documents") == world.readable(me)
