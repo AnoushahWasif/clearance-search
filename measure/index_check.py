@@ -191,10 +191,9 @@ def main() -> None:
         with open_pool(app_url) as pool:
             for name in READS:
                 took = []
-                for _ in range(QUESTIONS * 2):
-                    vector = near(rng, centres[rng.integers(TOPICS)]).tolist()
+                for vector in near(rng, centres[rng.choice(TOPICS, QUESTIONS * 2)]).tolist():
                     began = time.perf_counter()
-                    search(pool, people[name], words, embed=lambda _, v=vector: v)
+                    search(pool, people[name], words, embed={words: vector}.__getitem__)
                     took.append((time.perf_counter() - began) * 1000)
                 print(f"| {name} | {statistics.median(took):.0f} | {max(took):.0f} |", flush=True)
 
