@@ -26,6 +26,14 @@ flowchart LR
   W[Upload worker] -->|chunks + embeddings| P
 ```
 
+## How a file gets in
+
+1. The API checks the person is an admin before reading anything.
+2. A separate process turns the file into text. It has a 60-second limit and no database password. On Linux it also has a 1 GB memory limit.
+3. The text is split at pages, headings and paragraphs into chunks of about 1,200 characters, 1,600 at most. Each chunk remembers its page or heading.
+4. Each chunk gets an embedding, with its heading included.
+5. The file, its chunks and its groups are saved in one transaction, so a failed upload leaves nothing behind.
+
 ## How a question is answered
 
 1. The API checks the session and opens a transaction with the user's id set for that transaction only.
@@ -82,4 +90,4 @@ Test documents are a made-up company, plus one public search dataset so the qual
 
 ## Limits
 
-Runs locally with Docker Compose; no AWS and no paid models. English only at first. Scanned PDFs aren't read.
+Runs locally with Docker Compose; no AWS and no paid models. English only at first. Scanned PDFs aren't read. Headers and footers printed on each PDF page end up in the chunks, and a sentence that runs over two pages is split between them.

@@ -58,17 +58,17 @@ def test_migrating_twice_changes_nothing(urls: Urls, pool: ConnectionPool) -> No
 
 
 def test_changed_migration_is_refused(urls: Urls) -> None:
-    [(name, body)] = migration_files()
+    name, body = migration_files()[0]
     with pytest.raises(MigrationError, match="changed after it was applied"):
         migrate(urls.admin, urls.app_password, [(name, body + "-- edit")])
 
 
 def test_failed_migration_leaves_nothing_behind(urls: Urls, superuser: psycopg.Connection) -> None:
-    broken = [("0002_ok.sql", "create table half_done (id int);"), ("0003_bad.sql", "select nope;")]
+    broken = [("9001_ok.sql", "create table half_done (id int);"), ("9002_bad.sql", "select nope;")]
     with pytest.raises(psycopg.errors.UndefinedColumn):
         migrate(urls.admin, urls.app_password, broken)
     assert superuser.execute("select to_regclass('half_done')").fetchone() == (None,)
-    assert superuser.execute("select count(*) from schema_migrations").fetchone() == (1,)
+    assert superuser.execute("select count(*) from schema_migrations").fetchone() == (len(migration_files()),)
 
 
 def test_empty_password_is_refused(urls: Urls) -> None:

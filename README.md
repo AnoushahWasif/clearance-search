@@ -2,7 +2,7 @@
 
 Document search that answers questions with sources, where each person only gets answers from files they may open. PostgreSQL enforces who can read what, so the AI model never sees a file the person asking can't.
 
-Being built. So far: the tables, the access rules and the tests that try to get around them. The design and threat model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Being built. So far: the access rules and the tests that try to get around them, and uploading Markdown, text and PDF files. The design and threat model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run the tests
 
