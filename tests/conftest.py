@@ -87,7 +87,10 @@ def world(superuser: psycopg.Connection) -> World:
     secret = {doc: f"secret-{doc.hex}" for doc in documents}
 
     with superuser.transaction(), superuser.cursor() as cur:
-        cur.execute("truncate users, admins, groups, user_groups, documents, document_groups, chunks")
+        cur.execute(
+            "truncate users, admins, groups, user_groups, documents, document_groups, chunks,"
+            " sign_ins, sessions, use_counts"
+        )
         cur.executemany("insert into users values (%s, %s)", [(u, f"{u.hex}@example.com") for u in members])
         cur.execute("insert into admins values (%s)", (admin,))
         cur.executemany("insert into groups values (%s, %s)", [(g, g.hex) for g in groups])
