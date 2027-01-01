@@ -1,0 +1,53 @@
+name: Real model
+
+# Slow, so only when something that changes the answers does.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/clearance_search/answer.py
+      - src/clearance_search/search.py
+      - src/clearance_search/chunk.py
+      - src/clearance_search/model.py
+      - measure/**
+      - .github/workflows/answers.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: answers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  answers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["granite4.1:3b", "qwen3.5:2b", "qwen3.5:4b"]
+        part: ["1/2", "2/2"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: model-${{ hashFiles('src/clearance_search/model.py') }}
+      - run: uv sync --locked --no-dev
+      - name: Ask the questions
+        env:
+          MODEL: ${{ matrix.model }}
+          PART: ${{ matrix.part }}
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          export POSTGRES_PASSWORD
+          export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5433/postgres"
+          docker compose --profile model up --detach --wait db ollama
+          docker compose --profile model exec -T ollama ollama pull "$MODEL" > pull.log 2>&1 || { tail -5 pull.log; exit 1; }
+          uv run --no-dev python measure/answers.py "$MODEL" "$PART" | tee -a "$GITHUB_STEP_SUMMARY"

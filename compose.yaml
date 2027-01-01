@@ -14,5 +14,20 @@ services:
       timeout: 3s
       retries: 30
 
+  # Only if Ollama isn't installed already: docker compose --profile model up -d --wait ollama
+  ollama:
+    profiles: [model]
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db: {}
+  ollama: {}
