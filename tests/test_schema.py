@@ -20,7 +20,7 @@ def test_every_table_the_app_can_touch_has_forced_rules(superuser: psycopg.Conne
           and has_table_privilege('clearance_app', oid, 'select, insert, update, delete')
         """
     ).fetchall()
-    assert len(rows) == 7
+    assert len(rows) == 8
     assert [name for name, forced in rows if not forced] == []
 
 
