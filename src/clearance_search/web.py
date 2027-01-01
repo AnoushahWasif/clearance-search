@@ -29,7 +29,7 @@ from .search import BadQuestionError, EmbedQuestion, Hit, search
 
 # The __Host- prefix makes browsers refuse the cookie unless it is secure and set by this exact host.
 COOKIE = "__Host-session"
-DEFAULT_MODEL = "granite4.1:3b"
+DEFAULT_MODEL = "qwen3.5:4b"
 QUESTIONS_A_MINUTE = 20
 UPLOADS_AT_ONCE = 2
 
