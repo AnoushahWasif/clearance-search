@@ -89,7 +89,7 @@ def world(superuser: psycopg.Connection) -> World:
     with superuser.transaction(), superuser.cursor() as cur:
         cur.execute(
             "truncate users, admins, groups, user_groups, documents, document_groups, chunks,"
-            " sign_ins, sessions, use_counts"
+            " sign_ins, sessions, use_counts, questions"
         )
         cur.executemany("insert into users values (%s, %s)", [(u, f"{u.hex}@example.com") for u in members])
         cur.execute("insert into admins values (%s)", (admin,))

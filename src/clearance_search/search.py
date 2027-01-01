@@ -81,4 +81,10 @@ def search(pool: ConnectionPool, user_id: UUID, question: str, *, embed: EmbedQu
         raise BadQuestionError(f"a question must be 1 to {MAX_QUESTION} characters")
     values = {"question": question, "vector": str(list(embed(question))), "candidates": 50, "limit": limit}
     with as_user(pool, user_id) as conn, conn.cursor(row_factory=class_row(Hit)) as cur:
-        return cur.execute(QUERY, values).fetchall()
+        hits = cur.execute(QUERY, values).fetchall()
+        # In the same transaction, so nobody is shown anything that isn't in the log.
+        conn.execute(
+            "insert into questions (user_id, question, document_ids) values (%s, %s, %s)",
+            (user_id, question, list(dict.fromkeys(h.document_id for h in hits))),
+        )
+        return hits

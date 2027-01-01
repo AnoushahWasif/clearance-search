@@ -6,8 +6,6 @@ Makes its own database and drops it afterwards. The text and vectors are made up
 one, so what a person can read is bunched together the way it is in a real company.
 """
 
-import os
-import secrets
 import statistics
 import time
 from collections.abc import Iterator
@@ -17,10 +15,9 @@ from uuid import UUID, uuid4
 
 import numpy as np
 import psycopg
-from psycopg.conninfo import make_conninfo
+from database import temporary_database
 
 from clearance_search.db import open_pool
-from clearance_search.migrate import APP, migrate
 from clearance_search.search import search
 
 FILES, CHUNKS_PER_FILE, TOPICS, QUESTIONS, WANTED = 1000, 50, 200, 12, 10
@@ -55,19 +52,6 @@ def near(rng: np.random.Generator, centres: np.ndarray) -> np.ndarray:
 
 def text(vector: np.ndarray) -> str:
     return "[" + ",".join(f"{x:.5f}" for x in vector) + "]"
-
-
-@contextmanager
-def temporary_database() -> Iterator[tuple[str, str]]:
-    server, name, password = os.environ["ADMIN_DATABASE_URL"], f"measure_{secrets.token_hex(4)}", secrets.token_hex(16)
-    with psycopg.connect(server, autocommit=True) as conn:
-        conn.execute(f"create database {name}".encode())
-        try:
-            admin = make_conninfo(server, dbname=name)
-            migrate(admin, password)
-            yield admin, make_conninfo(admin, user=APP, password=password)
-        finally:
-            conn.execute(f"drop database {name} with (force)".encode())
 
 
 def fill(conn: psycopg.Connection, rng: np.random.Generator, centres: np.ndarray) -> tuple[dict[str, UUID], str]:

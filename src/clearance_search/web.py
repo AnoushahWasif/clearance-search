@@ -14,11 +14,12 @@ from fastapi.responses import JSONResponse
 from psycopg.errors import ForeignKeyViolation, InsufficientPrivilege, UniqueViolation
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool, PoolTimeout
-from pydantic import AfterValidator, BaseModel, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AfterValidator, AwareDatetime, BaseModel, StringConstraints, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from . import auth
+from .answer import Answer, AskModel, Ollama, answer
 from .db import as_user, open_pool
 from .extract import UnreadableFileError
 from .guard import Guard
@@ -28,6 +29,7 @@ from .search import BadQuestionError, EmbedQuestion, Hit, search
 
 # The __Host- prefix makes browsers refuse the cookie unless it is secure and set by this exact host.
 COOKIE = "__Host-session"
+DEFAULT_MODEL = "qwen3.5:4b"
 QUESTIONS_A_MINUTE = 20
 UPLOADS_AT_ONCE = 2
 
@@ -65,6 +67,14 @@ class NewGroup(BaseModel):
 
 class Question(BaseModel):
     question: str
+
+
+class Asked(BaseModel):
+    id: UUID
+    user_id: UUID
+    asked_at: datetime
+    question: str
+    document_ids: list[UUID]
 
 
 class Created(BaseModel):
@@ -168,11 +178,28 @@ def add_session_routes(app: FastAPI) -> None:
         set_cookie(response, auth.change_own_password(pool, caller, body.current, body.new))
 
 
-def add_search_route(app: FastAPI, embed: EmbedQuestion) -> None:
+def add_question_routes(app: FastAPI, embed: EmbedQuestion, ask_model: AskModel) -> None:
+    @app.post("/api/ask")
+    def ask(body: Question, pool: Pool, caller: Caller) -> Answer:
+        auth.limit(pool, f"question:{caller}", QUESTIONS_A_MINUTE, timedelta(minutes=1))
+        return answer(pool, caller, body.question, embed=embed, ask_model=ask_model)
+
     @app.post("/api/search")
-    def ask(body: Question, pool: Pool, caller: Caller) -> list[Hit]:
+    def search_only(body: Question, pool: Pool, caller: Caller) -> list[Hit]:
         auth.limit(pool, f"question:{caller}", QUESTIONS_A_MINUTE, timedelta(minutes=1))
         return search(pool, caller, body.question, embed=embed)
+
+    @app.get("/api/questions")
+    def questions(pool: Pool, caller: Admin, before: AwareDatetime | None = None) -> list[Asked]:
+        """The newest 200, or the 200 before a time."""
+        with as_user(pool, caller) as conn, conn.cursor(row_factory=class_row(Asked)) as cur:
+            return cur.execute(
+                """
+                select id, user_id, asked_at, question, document_ids from questions
+                where asked_at < coalesce(%s, 'infinity'::timestamptz) order by asked_at desc, id limit 200
+                """,
+                (before,),
+            ).fetchall()
 
 
 def add_document_routes(app: FastAPI, embed: Embed) -> None:
@@ -338,6 +365,7 @@ def create_app(
     *,
     embed_passages: Embed,
     embed_question: EmbedQuestion,
+    ask_model: AskModel,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="clearance-search", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -345,7 +373,7 @@ def create_app(
     app.add_middleware(Guard)
     add_error_answers(app)
     add_session_routes(app)
-    add_search_route(app, embed_question)
+    add_question_routes(app, embed_question, ask_model)
     add_document_routes(app, embed_passages)
     add_people_routes(app)
     return app
@@ -356,6 +384,9 @@ def from_env() -> FastAPI:
     if not (url := os.environ.get("DATABASE_URL")):
         raise SystemExit("set DATABASE_URL to the clearance_app login")
     embedder = Embedder(default_folder())
+    ask_model = Ollama(
+        os.environ.get("OLLAMA_URL") or "http://127.0.0.1:11434", os.environ.get("OLLAMA_MODEL") or DEFAULT_MODEL
+    )
     pool = open_pool(url)
 
     @asynccontextmanager
@@ -363,4 +394,10 @@ def from_env() -> FastAPI:
         yield
         pool.close()
 
-    return create_app(pool, embed_passages=embedder.passages, embed_question=embedder.question, lifespan=close_pool)
+    return create_app(
+        pool,
+        embed_passages=embedder.passages,
+        embed_question=embedder.question,
+        ask_model=ask_model,
+        lifespan=close_pool,
+    )

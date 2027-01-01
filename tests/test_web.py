@@ -1,6 +1,6 @@
 """The API as a browser sees it: who gets in, who may do what, and what happens on the next request after a change."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -16,9 +16,11 @@ from psycopg_pool import ConnectionPool
 from starlette.types import Message
 
 from clearance_search import auth, web
+from clearance_search.answer import Claim, Reply
 from clearance_search.db import as_user
 from clearance_search.guard import SMALL, UPLOAD
 from clearance_search.ingest import BadUploadError
+from clearance_search.search import Hit
 
 from .conftest import Urls, World
 from .test_ingest import fake_embed, reader_and_outsider
@@ -33,11 +35,17 @@ def email(user: UUID) -> str:
     return f"{user.hex}@example.com"
 
 
+def first_passage(_: str, __: Sequence[Hit]) -> Reply:
+    return Reply(found=True, claims=[Claim(text="It says so.", sources=[1])])
+
+
 @pytest.fixture
 def app(pool: ConnectionPool, superuser: psycopg.Connection, world: World) -> FastAPI:
     with superuser.cursor() as cur:
         cur.executemany("insert into sign_ins values (%s, %s)", [(u, HASH) for u in world.members])
-    return web.create_app(pool, embed_passages=fake_embed, embed_question=lambda _: [0.1] * 384)
+    return web.create_app(
+        pool, embed_passages=fake_embed, embed_question=lambda _: [0.1] * 384, ask_model=first_passage
+    )
 
 
 @pytest.fixture
@@ -61,7 +69,7 @@ def routes(app: FastAPI) -> list[tuple[str, str]]:
     found = [
         (method, route.path) for route in app.routes if isinstance(route, APIRoute) for method in route.methods or ()
     ]
-    assert len(found) == 19
+    assert len(found) == 21
     return found
 
 
@@ -97,7 +105,7 @@ def test_every_route_needs_a_session(app: FastAPI, browser: Browser) -> None:
 
 def test_employee_is_refused_on_admin_routes(app: FastAPI, browser: Browser, world: World) -> None:
     client = browser(reader_and_outsider(world)[0])
-    open_to_all = {"/api/session", "/api/me", "/api/me/password", "/api/search"}
+    open_to_all = {"/api/session", "/api/me", "/api/me/password", "/api/search", "/api/ask"}
     readable = {("GET", "/api/documents"), ("GET", "/api/groups")}
     checked = 0
     for method, path in routes(app):
@@ -107,7 +115,7 @@ def test_employee_is_refused_on_admin_routes(app: FastAPI, browser: Browser, wor
         answer = client.request(method, filled(path), json=valid if method in ("POST", "PUT") else None)
         assert answer.status_code == 403, (method, path, answer.text)
         checked += 1
-    assert checked == 12
+    assert checked == 13
 
 
 def test_cookie_is_locked_down(browser: Browser, world: World) -> None:
@@ -218,6 +226,29 @@ def test_questions_are_limited_per_person(browser: Browser, world: World) -> Non
     codes = [client.post("/api/search", json={"question": "x"}).status_code for _ in range(web.QUESTIONS_A_MINUTE + 1)]
     assert codes == [200] * web.QUESTIONS_A_MINUTE + [429]
     assert browser(other).post("/api/search", json={"question": "x"}).status_code == 200
+
+
+def test_asking_counts_towards_the_same_limit(browser: Browser, world: World) -> None:
+    client = browser(reader_and_outsider(world)[0])
+    answer = client.post("/api/ask", json={"question": "salary report"}).json()
+    assert (answer["status"], answer["claims"]) == ("answered", [{"text": "It says so.", "sources": [1]}])
+    assert len(answer["sources"]) == 1
+    for _ in range(web.QUESTIONS_A_MINUTE - 1):
+        client.post("/api/search", json={"question": "x"})
+    assert client.post("/api/ask", json={"question": "x"}).status_code == 429
+
+
+def test_admin_reads_the_question_log(browser: Browser, world: World) -> None:
+    reader = reader_and_outsider(world)[0]
+    client, admin = browser(reader), browser(world.admin)
+    for question in ("first", "second"):
+        client.post("/api/ask", json={"question": question})
+    log = admin.get("/api/questions").json()
+    assert [(q["user_id"], q["question"]) for q in log] == [(str(reader), "second"), (str(reader), "first")]
+    assert set(map(UUID, log[0]["document_ids"])) <= world.readable(reader)
+    older = admin.get("/api/questions", params={"before": log[0]["asked_at"]}).json()
+    assert [q["question"] for q in older] == ["first"]
+    assert admin.get("/api/questions", params={"before": "yesterday"}).status_code == 422
 
 
 # Access changes
