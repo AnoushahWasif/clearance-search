@@ -1,9 +1,10 @@
 """Asks a real model questions about a made-up company, as someone who can't read the managers' file.
 
-    uv run --env-file .env python measure/answers.py granite4.1:3b
+    uv run --env-file .env python measure/answers.py qwen3.5:4b
 
 Needs Ollama with that model. These questions were used to choose the model and the settings, so the result says how
-the choice was made, not how good the answers are. Add 1/2 or 2/2 to ask only half of them.
+the choice was made, not how good the answers are. Add 1/2 or 2/2 to ask only half of them. Fails if the model couldn't
+be used or fewer than 8 in 10 are right.
 """
 
 import json
@@ -91,7 +92,9 @@ def main() -> None:
             dropped = len(model.said.claims) - len(result.claims) if model.said else 0
             said = text or (f"({result.status}) {' '.join(c.text for c in model.said.claims)}" if model.said else "")
             print(f"| {q['ask']} | {outcome} | {took:.0f} | {model.similarity:.2f} | {dropped} | {said} |", flush=True)
-    print(f"\n{counts}, cut-off in use: {MIN_SIMILARITY}")
+    print(f"\n{counts}, cut-off in use: {MIN_SIMILARITY}", flush=True)
+    if counts.get("FAILED") or counts.get("right", 0) < 0.8 * len(questions):
+        raise SystemExit("the answers got worse")
 
 
 if __name__ == "__main__":
