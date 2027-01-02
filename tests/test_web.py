@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import anyio
@@ -310,7 +311,7 @@ def test_changing_a_password_ends_other_sessions(browser: Browser, world: World)
     user = reader_and_outsider(world)[0]
     here, elsewhere = browser(user), browser(user)
     change = {"current": "wrong", "new": NEW_PASSWORD}
-    assert here.put("/api/me/password", json=change).status_code == 401
+    assert here.put("/api/me/password", json=change).status_code == 422
     assert here.put("/api/me/password", json={"current": PASSWORD, "new": "short"}).status_code == 422
     assert elsewhere.get("/api/me").status_code == 200
     assert here.put("/api/me/password", json=change | {"current": PASSWORD}).status_code == 204
@@ -366,6 +367,36 @@ def test_temporary_tables_cannot_fake_a_sign_in(pool: ConnectionPool, app: FastA
 
 
 # Requests that shouldn't get far
+
+
+def test_page_is_served_with_strict_rules(pool: ConnectionPool, tmp_path: Path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<title>hello</title>")
+    (tmp_path / "assets" / "a-123.js").write_text("1")
+    (tmp_path.parent / "outside.txt").write_text("secret")
+    app = web.create_app(
+        pool, embed_passages=fake_embed, embed_question=lambda _: [], ask_model=first_passage, page=tmp_path
+    )
+    with TestClient(app, base_url="https://search.test") as client:
+        home, script = client.get("/"), client.get("/assets/a-123.js")
+        assert "hello" in home.text
+        assert "script-src 'self';" in home.headers["content-security-policy"]
+        assert "unsafe" not in home.headers["content-security-policy"]
+        assert (home.headers["cache-control"], "immutable" in script.headers["cache-control"]) == ("no-store", True)
+        assert client.get("/assets/gone.js").headers["cache-control"] == "no-store"
+        assert client.get("/%2e%2e/outside.txt").status_code == 404
+        # The page must not swallow the API: a wrong address there is still a plain 404, and real ones still work.
+        assert client.get("/api/nothing").status_code == 404
+        assert client.get("/api/me").status_code == 401
+
+
+def test_api_works_without_the_page(pool: ConnectionPool, tmp_path: Path) -> None:
+    app = web.create_app(
+        pool, embed_passages=fake_embed, embed_question=lambda _: [], ask_model=first_passage, page=tmp_path / "none"
+    )
+    with TestClient(app, base_url="https://search.test") as client:
+        assert client.get("/").status_code == 404
+        assert client.get("/api/me").status_code == 401
 
 
 @pytest.mark.parametrize(

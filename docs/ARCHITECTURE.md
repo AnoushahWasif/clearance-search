@@ -58,6 +58,18 @@ Limits: 10 sign-in tries per email from one address in 15 minutes, 50 per email 
 
 If the model is off, busy or too slow, the person gets the passages without an answer.
 
+## The web page
+
+A React app, built to plain files that the API serves itself. One address for both means the session cookie needs no exceptions for other sites.
+
+- The content security policy allows only the app's own scripts, styles and fonts, and nothing inline. Text from files and from the model is always shown as text.
+- Before typing, people are told that questions are saved with their name and that admins can read them.
+- An answer is shown next to its passages, and each claim points at the ones it came from.
+- If the session ends, everything on screen is cleared and the sign-in form comes back.
+- An admin sees every title, but gets "I couldn't find this" for a file they aren't in a group for.
+
+A test in a real browser plays the whole story: an admin adds a group, a person and a file, the person asks and gets an answer, then loses access and asks again. It also checks every screen for accessibility problems in light and dark. The language model is a stand-in there, because the real one has its own test.
+
 ## Which model
 
 Three small models with the Apache licence answered 20 questions about a made-up company, as someone who can't read the managers' file ([run](https://github.com/AnoushahWasif/clearance-search/actions/runs/53125293543), on a GitHub Actions machine without a graphics card).
@@ -130,7 +142,7 @@ The whole search, both ways merged, takes 5 ms for someone with 5 files, 19 ms w
 
 Not covered: someone who keeps trying one email from many addresses can use up its 50 tries and lock that person out for 15 minutes. There is no second factor and no "forgot password"; an admin sets a new one and has to pass it on. Behind a proxy, the app must be told to trust the proxy's address header, or everyone shares one address limit.
 
-The database trusts the app to name the right person. Someone who can run their own SQL as the app could name anyone, so every query uses parameters and the user id only comes from the session. An admin can add themselves to a group, so the title-only rule stops accidents, not a dishonest admin. Search reads only the person's own chunks, so its time says little about hidden files, but I haven't tried to prove that it says nothing. An injected document can still make an answer wrong for people allowed to read it: one of the three models I tried fell for it. Admins can read everyone's questions, which may be personal, so the app has to say so. The log is kept until someone with database access clears it.
+The database trusts the app to name the right person. Someone who can run their own SQL as the app could name anyone, so every query uses parameters and the user id only comes from the session. An admin can add themselves to a group, so the title-only rule stops accidents, not a dishonest admin. Search reads only the person's own chunks, so its time says little about hidden files, but I haven't tried to prove that it says nothing. An injected document can still make an answer wrong for people allowed to read it: one of the three models I tried fell for it. Admins can read everyone's questions, which may be personal, so the app says so above the question box. The log is kept until someone with database access clears it.
 
 ## What gets measured
 
@@ -148,7 +160,7 @@ Test documents are a made-up company, plus one public search dataset so the qual
 3. Word and meaning search, merged; the vector index check (done)
 4. Sign-in, groups, removing access takes effect on the next question (done)
 5. Answers with checked sources, and refusals (done)
-6. React app: ask, sources, admin
+6. React app: ask, sources, admin (done)
 7. Full measurements and leak report
 8. README, screenshots, final fixes
 

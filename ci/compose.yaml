@@ -21,6 +21,8 @@ services:
       - semgrep
       - scan
       - --config=p/python
+      - --config=p/typescript
+      - --config=p/react
       - --config=p/owasp-top-ten
       - --config=p/secrets
       - --error

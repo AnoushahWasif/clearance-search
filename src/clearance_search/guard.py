@@ -12,6 +12,20 @@ from .extract import MAX_BYTES
 SMALL = 64 * 1024
 # The form around the file takes some space too.
 UPLOAD = MAX_BYTES + SMALL
+# Only this app's own files. No inline script or style, so text from a file can't turn into code.
+PAGE_RULES = "; ".join(
+    [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "font-src 'self'",
+        "img-src 'self'",
+        "connect-src 'self'",
+        "form-action 'self'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+    ]
+)
 
 
 def from_another_site(headers: Headers) -> bool:
@@ -47,7 +61,11 @@ class Guard:
         async def with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 out = MutableHeaders(scope=message)
-                out["Cache-Control"] = "no-store"
+                # The build puts a hash in these names, so a changed file has a new one.
+                kept = scope["path"].startswith("/assets/") and message["status"] == 200
+                out["Cache-Control"] = "public, max-age=31536000, immutable" if kept else "no-store"
+                out["Content-Security-Policy"] = PAGE_RULES
+                out["Referrer-Policy"] = "no-referrer"
                 out["X-Content-Type-Options"] = "nosniff"
             await send(message)
 

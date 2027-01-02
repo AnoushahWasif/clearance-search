@@ -11,4 +11,8 @@ dist/
 .vscode/
 .idea/
 node_modules/
+/src/clearance_search/page/
+playwright-report/
+test-results/
+*.tsbuildinfo
 /models/
