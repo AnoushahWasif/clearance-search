@@ -103,7 +103,7 @@ function PersonRow(props: { person: Person; groups: Group[]; isMe: boolean; onDo
         groups={props.groups}
         chosen={person.groups}
         disabled={busy}
-        onChange={(group, on) => void run(() => api.join(person.id, group, on)).then(onDone)}
+        onChange={(group, on) => run(() => api.join(person.id, group, on)).then(onDone)}
       />
       {!props.isMe && (
         <>

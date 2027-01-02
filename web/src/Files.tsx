@@ -73,7 +73,7 @@ function Upload({ groups, onDone }: { groups: Group[]; onDone: () => Promise<voi
 
 function FileRow({ doc, groups, onDone }: { doc: Doc; groups: Group[]; onDone: () => Promise<void> }) {
   const { busy, error, run } = useAction();
-  const change = (what: () => Promise<unknown>) => void run(what).then(onDone);
+  const change = (what: () => Promise<unknown>) => run(what).then(onDone);
   return (
     <li>
       <h3>{doc.title}</h3>
@@ -94,7 +94,7 @@ function FileRow({ doc, groups, onDone }: { doc: Doc; groups: Group[]; onDone: (
         question="Delete it for everyone?"
         yes="Delete"
         disabled={busy}
-        onYes={() => change(() => api.deleteDoc(doc.id))}
+        onYes={() => void change(() => api.deleteDoc(doc.id))}
       />
     </li>
   );

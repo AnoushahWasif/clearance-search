@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import type { Answer } from './api';
@@ -179,10 +179,12 @@ describe('as an admin', () => {
     render(<App />);
     const row = within((await screen.findByRole('heading', { name: 'Leave' })).closest('li') as HTMLElement);
     await userEvent.click(row.getByLabelText('Managers'));
+    expect(row.getByLabelText('Managers')).toBeChecked();
     await waitFor(() => expect(sent.at(-1)?.call).toMatch(/^GET/));
     expect(sent.map((s) => s.call)).toContain('PUT /api/documents/d1/groups/g2');
     await userEvent.click(row.getByLabelText('Staff'));
     expect(await row.findByRole('alert')).toHaveTextContent('not found');
+    await waitFor(() => expect(row.getByLabelText('Staff')).toBeChecked());
   });
 
   test('deleting asks first, with the focus on keeping it', async () => {
@@ -204,7 +206,8 @@ describe('as an admin', () => {
     render(<App />);
     await userEvent.upload(await screen.findByLabelText(/^File/), new File(['x'], 'pay_review-2027.pdf'));
     expect(screen.getByLabelText(/^Title/)).toHaveValue('pay review 2027');
-    await userEvent.click(screen.getByRole('button', { name: 'Add file' }));
+    // jsdom never counts a required file input as filled in, so a click wouldn't submit.
+    fireEvent.submit(screen.getByRole('button', { name: 'Add file' }).closest('form') as HTMLFormElement);
     const done = await screen.findByText(/^Saved/);
     expect(done).toHaveTextContent('1 passage. No text on page 2, 3.');
     expect(done).toHaveTextContent("isn't shared with anyone yet");

@@ -34,8 +34,10 @@ export function GroupBoxes(props: {
   groups: Group[];
   chosen: string[];
   disabled?: boolean;
-  onChange: (group: string, on: boolean) => void;
+  /** Return a promise while the change is being saved, and the box shows it straight away. */
+  onChange: (group: string, on: boolean) => Promise<unknown> | void;
 }) {
+  const [saving, setSaving] = useState<{ group: string; on: boolean }>();
   if (!props.groups.length) return <p className="quiet">No groups yet. Add one under People.</p>;
   return (
     <fieldset className="boxes" disabled={props.disabled}>
@@ -44,8 +46,14 @@ export function GroupBoxes(props: {
         <label key={group.id}>
           <input
             type="checkbox"
-            checked={props.chosen.includes(group.id)}
-            onChange={(event) => props.onChange(group.id, event.target.checked)}
+            checked={saving?.group === group.id ? saving.on : props.chosen.includes(group.id)}
+            onChange={(event) => {
+              const on = event.target.checked;
+              const saved = props.onChange(group.id, on);
+              if (!saved) return;
+              setSaving({ group: group.id, on });
+              void saved.finally(() => setSaving(undefined));
+            }}
           />
           {group.name}
         </label>
