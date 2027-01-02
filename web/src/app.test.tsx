@@ -179,12 +179,21 @@ describe('as an admin', () => {
     render(<App />);
     const row = within((await screen.findByRole('heading', { name: 'Leave' })).closest('li') as HTMLElement);
     await userEvent.click(row.getByLabelText('Managers'));
-    expect(row.getByLabelText('Managers')).toBeChecked();
     await waitFor(() => expect(sent.at(-1)?.call).toMatch(/^GET/));
     expect(sent.map((s) => s.call)).toContain('PUT /api/documents/d1/groups/g2');
     await userEvent.click(row.getByLabelText('Staff'));
     expect(await row.findByRole('alert')).toHaveTextContent('not found');
     await waitFor(() => expect(row.getByLabelText('Staff')).toBeChecked());
+  });
+
+  test('a box shows its new state while it is being saved', async () => {
+    window.location.hash = '#files';
+    replies['PUT /api/documents/d1/groups/g2'] = new Promise<never>(() => undefined);
+    render(<App />);
+    const row = within((await screen.findByRole('heading', { name: 'Leave' })).closest('li') as HTMLElement);
+    await userEvent.click(row.getByLabelText('Managers'));
+    expect(row.getByLabelText('Managers')).toBeChecked();
+    expect(row.getByLabelText('Managers')).toBeDisabled();
   });
 
   test('deleting asks first, with the focus on keeping it', async () => {
@@ -205,7 +214,7 @@ describe('as an admin', () => {
     replies['POST /api/documents'] = { status: 201, body: { document_id: 'd2', chunks: 1, pages_without_text: [2, 3] } };
     render(<App />);
     await userEvent.upload(await screen.findByLabelText(/^File/), new File(['x'], 'pay_review-2027.pdf'));
-    expect(screen.getByLabelText(/^Title/)).toHaveValue('pay review 2027');
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('Pay review 2027');
     // jsdom never counts a required file input as filled in, so a click wouldn't submit.
     fireEvent.submit(screen.getByRole('button', { name: 'Add file' }).closest('form') as HTMLFormElement);
     const done = await screen.findByText(/^Saved/);

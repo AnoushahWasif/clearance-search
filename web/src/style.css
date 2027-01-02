@@ -108,6 +108,18 @@ nav a[aria-current] {
   border-radius: 0;
 }
 
+@media (max-width: 40rem) {
+  .name {
+    flex: 1;
+  }
+
+  nav {
+    order: 1;
+    flex-basis: 100%;
+    margin-inline: -0.75rem;
+  }
+}
+
 main {
   display: grid;
   gap: 1.25rem;
@@ -408,7 +420,7 @@ blockquote {
 
   .rows > li > :is(h2, h3) {
     grid-column: 1;
-    grid-row: 1 / span 6;
+    grid-row: 1 / span 2;
   }
 }
 

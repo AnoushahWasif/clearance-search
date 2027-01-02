@@ -70,7 +70,7 @@ test('an admin shares a file, someone asks about it, and then loses access', asy
   await admin.getByLabel(/^File/).setInputFiles({ name: 'leave.md', mimeType: 'text/markdown', buffer: Buffer.from(leave) });
   await admin.getByRole('group', { name: 'Who can open it' }).getByLabel('Staff').check();
   await admin.getByRole('button', { name: 'Add file' }).click();
-  await expect(admin.getByText('Saved “leave” as 2 passages.')).toBeVisible();
+  await expect(admin.getByText('Saved “Leave” as 2 passages.')).toBeVisible();
   await look(admin, 'files');
 
   // The admin isn't in Staff, so even they get nothing.

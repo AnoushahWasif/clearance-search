@@ -53,7 +53,9 @@ function Upload({ groups, onDone }: { groups: Group[]; onDone: () => Promise<voi
           onChange={(event) => {
             const picked = event.target.files?.[0];
             setFile(picked);
-            if (picked && !title) setTitle(picked.name.replace(/\.[^.]+$/, '').replaceAll(/[-_]+/g, ' '));
+            if (!picked || title) return;
+            const name = picked.name.replace(/\.[^.]+$/, '').replaceAll(/[-_]+/g, ' ');
+            setTitle(name.charAt(0).toUpperCase() + name.slice(1));
           }}
         />
       </label>
