@@ -4,6 +4,7 @@ import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
 from threading import BoundedSemaphore
 from typing import Annotated, Any
 from uuid import UUID
@@ -17,6 +18,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from pydantic import AfterValidator, AwareDatetime, BaseModel, StringConstraints, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from starlette.staticfiles import StaticFiles
 
 from . import auth
 from .answer import Answer, AskModel, Ollama, answer
@@ -32,6 +34,8 @@ COOKIE = "__Host-session"
 DEFAULT_MODEL = "qwen3.5:4b"
 QUESTIONS_A_MINUTE = 20
 UPLOADS_AT_ONCE = 2
+# The built web page. Missing until `npm run build` has run in web/; the API works without it.
+PAGE = Path(__file__).parent / "page"
 
 Email = Annotated[
     str, StringConstraints(max_length=320, pattern=r"^[^@\s\x00-\x1f]+@[^@\s\x00-\x1f]+$"), AfterValidator(str.lower)
@@ -175,7 +179,12 @@ def add_session_routes(app: FastAPI) -> None:
 
     @app.put("/api/me/password", status_code=204)
     def change_password(body: ChangePassword, response: Response, pool: Pool, caller: Caller) -> None:
-        set_cookie(response, auth.change_own_password(pool, caller, body.current, body.new))
+        try:
+            token = auth.change_own_password(pool, caller, body.current, body.new)
+        except auth.WrongPasswordError:
+            # Not a 401: this person is still signed in.
+            raise HTTPException(422, "that isn't your current password") from None
+        set_cookie(response, token)
 
 
 def add_question_routes(app: FastAPI, embed: EmbedQuestion, ask_model: AskModel) -> None:
@@ -367,6 +376,7 @@ def create_app(
     embed_question: EmbedQuestion,
     ask_model: AskModel,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
+    page: Path = PAGE,
 ) -> FastAPI:
     app = FastAPI(title="clearance-search", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.pool = pool
@@ -376,6 +386,8 @@ def create_app(
     add_question_routes(app, embed_question, ask_model)
     add_document_routes(app, embed_passages)
     add_people_routes(app)
+    if page.is_dir():
+        app.mount("/", StaticFiles(directory=page, html=True))
     return app
 
 
