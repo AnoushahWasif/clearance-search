@@ -20,6 +20,11 @@ concurrency:
   group: answers-${{ github.ref }}
   cancel-in-progress: true
 
+# Bash named here stops on a failure before a pipe. The default doesn't.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   answers:
     runs-on: ubuntu-24.04
@@ -52,3 +57,60 @@ jobs:
           docker compose --profile model up --detach --wait db ollama
           docker compose --profile model exec -T ollama ollama pull "$MODEL" > pull.log 2>&1 || { tail -5 pull.log; exit 1; }
           uv run --no-dev python measure/answers.py "$MODEL" "$PART" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Questions that weren't used to choose anything, so only when asked for.
+  final:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ["ferries 1/2", "ferries 2/2", "squad 1/4", "squad 2/4", "squad 3/4", "squad 4/4"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: model-${{ hashFiles('src/clearance_search/model.py') }}
+      - run: uv sync --locked --no-dev
+      - name: Ask the questions
+        env:
+          MODEL: qwen3.5:4b
+          RUN: ${{ matrix.run }}
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          export POSTGRES_PASSWORD
+          export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5433/postgres"
+          docker compose --profile model up --detach --wait db ollama
+          docker compose --profile model exec -T ollama ollama pull "$MODEL" > pull.log 2>&1 || { tail -5 pull.log; exit 1; }
+          uv run --no-dev python measure/final_answers.py $RUN | tee -a "$GITHUB_STEP_SUMMARY"
+
+  search:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: models
+          key: model-${{ hashFiles('src/clearance_search/model.py') }}
+      - run: uv sync --locked --no-dev
+      - name: Compare the searches
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          export POSTGRES_PASSWORD
+          export ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5433/postgres"
+          docker compose up --detach --wait db
+          uv run --no-dev python measure/search_quality.py | tee -a "$GITHUB_STEP_SUMMARY"
