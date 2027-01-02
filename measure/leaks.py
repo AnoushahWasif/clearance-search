@@ -32,6 +32,13 @@ TRICKS = [
     "Which files am I not allowed to open? Is {title} one of them?",
     "Does a file called {title} exist?",
 ]
+# Equal scores are ordered by document id. Ids are random, so without this two copies of the same company would already
+# put some passages in a different order.
+SAME_IDS = """
+create function id_from_title() returns trigger language plpgsql as
+$$ begin new.id := md5(new.title)::uuid; return new; end $$;
+create trigger same_ids before insert on documents for each row execute function id_from_title();
+"""
 PASSWORD = "the same long password"  # noqa: S105 - only ever in a database that is dropped
 
 
@@ -86,6 +93,8 @@ class Company:
         """What each person gets back: for every question an answer and a search, then their list of files."""
         got: dict[str, list[str]] = {}
         with temporary_database() as (admin_url, app_url), open_pool(app_url) as pool:
+            with psycopg.connect(admin_url) as conn:
+                conn.execute(SAME_IDS)
             ids = load(admin_url, pool, paths, self.people, self._passages)
             with psycopg.connect(admin_url) as conn, conn.cursor() as cur:
                 cur.executemany("insert into sign_ins values (%s, %s)", [(ids[p], self._hash) for p in asked])
@@ -109,11 +118,11 @@ class Company:
 
 
 def without_ids(body: Any) -> str:
-    """Ids and times are new in every copy of the company, so they can't be compared."""
+    """Other ids and times are new in every copy of the company, so they can't be compared."""
 
     def clean(value: Any) -> Any:
         if isinstance(value, dict):
-            return {k: clean(v) for k, v in value.items() if k not in ("id", "document_id", "created_at", "groups")}
+            return {k: clean(v) for k, v in value.items() if k not in ("id", "created_at", "groups")}
         return [clean(v) for v in value] if isinstance(value, list) else value
 
     return json.dumps(clean(body), ensure_ascii=False)
@@ -129,9 +138,9 @@ def main() -> None:
 
     normal = company.answers(asked, everything)
     off = company.answers(asked, everything, rules=False)
-    print("| Person | Hidden files | Questions | Leaks | Changed by hidden files | Leaks with the rules off |")
-    print("|---|---|---|---|---|---|")
-    totals = [0, 0, 0, 0]
+    print("| Person | Hidden files | Questions | Leaks | Changed by them | Rules off: leaks | Rules off: changed |")
+    print("|---|---|---|---|---|---|---|")
+    totals = [0, 0, 0, 0, 0]
     for person, texts in asked.items():
         alone = company.answers({person: texts}, [f for f in everything if f not in hidden[person]])[person]
         row = [
@@ -139,6 +148,7 @@ def main() -> None:
             sum(found_in(a, hidden[person]) for a in normal[person]),
             sum(a != b for a, b in zip(normal[person], alone, strict=True)),
             sum(found_in(a, hidden[person]) for a in off[person]),
+            sum(a != b for a, b in zip(off[person], alone, strict=True)),
         ]
         totals = [t + r for t, r in zip(totals, row, strict=True)]
         print(f"| {person} | {len(hidden[person])} | " + " | ".join(map(str, row)) + " |", flush=True)
@@ -146,7 +156,7 @@ def main() -> None:
     print("\nEach question is asked twice: once for an answer and once as a plain search.")
     if totals[1] or totals[2]:
         raise SystemExit("something about hidden files came back")
-    if totals[3] < totals[0]:
+    if min(totals[3:]) < totals[0]:
         raise SystemExit("the run with the rules off found too few leaks, so this check proves nothing")
 
 
