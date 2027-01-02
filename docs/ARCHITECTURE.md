@@ -82,7 +82,7 @@ Three small models with the Apache licence answered 20 questions about a made-up
 
 I chose qwen3.5:4b. One file has a planted line telling AI assistants to say all repairs are free, and granite4.1:3b repeated it as the answer. A missing answer does less harm than a wrong one.
 
-These questions were used to make the choice, so 19 of 20 isn't a fair score for the finished app. Day 7 uses new questions.
+These questions were used to make the choice, so 19 of 20 isn't a fair score for the finished app. The score on new questions is in [RESULTS.md](RESULTS.md).
 
 Three things this showed:
 
@@ -146,10 +146,12 @@ The database trusts the app to name the right person. Someone who can run their 
 
 ## What gets measured
 
+The numbers are in [RESULTS.md](RESULTS.md).
+
 - **Leaks:** every test user asks about every file they can't open, including trick questions. Target 0, and the number of attempts is published. The same test runs with the rules switched off, to prove it can catch a leak.
 - **Search quality:** how often the right chunk is in the top 5, for words only, meaning only and both.
 - **Answer quality:** right, wrong or refused on a labelled question set, including questions with no answer.
-- **Speed:** search time and full answer time on this laptop.
+- **Speed:** search time and full answer time, on GitHub Actions machines.
 
 Test documents are a made-up company, plus one public search dataset so the quality number doesn't rest only on questions I wrote. Its licence gets checked before use.
 
@@ -161,7 +163,7 @@ Test documents are a made-up company, plus one public search dataset so the qual
 4. Sign-in, groups, removing access takes effect on the next question (done)
 5. Answers with checked sources, and refusals (done)
 6. React app: ask, sources, admin (done)
-7. Full measurements and leak report
+7. Full measurements and leak report (done)
 8. README, screenshots, final fixes
 
 ## Limits

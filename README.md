@@ -2,9 +2,18 @@
 
 Document search that answers questions with sources, where each person only gets answers from files they may open. PostgreSQL enforces who can read what, so the AI model never sees a file the person asking can't.
 
-Being built. So far: the access rules and the tests that try to get around them, uploading Markdown, text and PDF files, search by words and by meaning, sign-in, groups and limits, answers from a local AI model with their sources checked, and a web page for all of it. Left to do: proper measurements of leaks and answer quality. The design and threat model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Being built. So far: the access rules and the tests that try to get around them, uploading Markdown, text and PDF files, search by words and by meaning, sign-in, groups and limits, answers from a local AI model with their sources checked, and a web page for all of it. Left to do: screenshots and final fixes. The design and threat model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-One result so far: a vector index looks like the obvious choice for this, but it returned nothing at all when the question was about files the person couldn't open. The numbers, and what I did instead, are in [Why there is no vector index](docs/ARCHITECTURE.md#why-there-is-no-vector-index).
+| Measured | Result |
+|---|---|
+| Leaks when people ask about files they can't open | 0 in 572 questions |
+| Right passage in the top 5 | 94.1% of 598 public questions |
+| Answers about a made-up company | 38 of 40 right, 2 missed, 0 wrong |
+| Answers to public questions | 50 of 60 right, 8 missed, 2 marked wrong |
+
+How each was measured, and what it doesn't show, is in [docs/RESULTS.md](docs/RESULTS.md).
+
+One surprise: a vector index looks like the obvious choice for this, but it returned nothing at all when the question was about files the person couldn't open. The numbers, and what I did instead, are in [Why there is no vector index](docs/ARCHITECTURE.md#why-there-is-no-vector-index).
 
 ## Run it
 
