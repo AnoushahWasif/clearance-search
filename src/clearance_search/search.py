@@ -11,6 +11,8 @@ from .db import as_user
 
 EmbedQuestion = Callable[[str], Sequence[float]]
 MAX_QUESTION = 1000
+# How many each search adds before the two lists are merged.
+CANDIDATES = 50
 
 
 class BadQuestionError(Exception):
@@ -49,7 +51,7 @@ by_words as (
         from chunks c, asked
         where c.words @@ asked.words
         order by ts_rank(c.words, asked.words) desc, c.document_id, c.ordinal
-        limit %(candidates)s
+        limit %(from_words)s
     ) best
 ),
 by_meaning as (
@@ -58,7 +60,7 @@ by_meaning as (
         select c.document_id, c.ordinal
         from chunks c, asked
         order by c.embedding <=> asked.meaning, c.document_id, c.ordinal
-        limit %(candidates)s
+        limit %(from_meaning)s
     ) best
 )
 select document_id, d.title, ordinal, c.page, c.heading, c.body,
@@ -79,7 +81,8 @@ def search(pool: ConnectionPool, user_id: UUID, question: str, *, embed: EmbedQu
     question = " ".join(question.encode("utf-8", "ignore").decode().replace("\0", " ").split())
     if not 1 <= len(question) <= MAX_QUESTION:
         raise BadQuestionError(f"a question must be 1 to {MAX_QUESTION} characters")
-    values = {"question": question, "vector": str(list(embed(question))), "candidates": 50, "limit": limit}
+    values = {"question": question, "vector": str(list(embed(question))), "limit": limit}
+    values |= {"from_words": CANDIDATES, "from_meaning": CANDIDATES}
     with as_user(pool, user_id) as conn, conn.cursor(row_factory=class_row(Hit)) as cur:
         hits = cur.execute(QUERY, values).fetchall()
         # In the same transaction, so nobody is shown anything that isn't in the log.
