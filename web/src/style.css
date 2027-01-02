@@ -391,6 +391,27 @@ blockquote {
   border-bottom: 1px solid var(--line);
 }
 
+.rows h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .rows > li {
+    grid-template-columns: 18rem minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+
+  .rows > li > * {
+    grid-column: 2;
+  }
+
+  .rows > li > :is(h2, h3) {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+}
+
 .rows legend {
   font-size: 0.9rem;
   font-weight: 400;

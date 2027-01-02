@@ -35,7 +35,7 @@ export function GroupBoxes(props: {
   chosen: string[];
   disabled?: boolean;
   /** Return a promise while the change is being saved, and the box shows it straight away. */
-  onChange: (group: string, on: boolean) => Promise<unknown> | void;
+  onChange: (group: string, on: boolean) => Promise<unknown> | undefined;
 }) {
   const [saving, setSaving] = useState<{ group: string; on: boolean }>();
   if (!props.groups.length) return <p className="quiet">No groups yet. Add one under People.</p>;

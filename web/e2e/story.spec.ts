@@ -93,6 +93,9 @@ test('an admin shares a file, someone asks about it, and then loses access', asy
   expect(await ann.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await look(ann, 'answer-phone');
   await ann.setViewportSize({ width: 1280, height: 720 });
+  await ann.getByRole('link', { name: 'Files' }).click();
+  await expect(ann.getByText('Shared with Staff')).toBeVisible();
+  await look(ann, 'my-files');
 
   await admin.getByRole('link', { name: 'Log' }).click();
   await expect(admin.getByRole('row', { name: /ann@example.com/ })).toContainText(question);
@@ -101,7 +104,7 @@ test('an admin shares a file, someone asks about it, and then loses access', asy
   await admin.getByRole('link', { name: 'People' }).click();
   await annsGroups.getByLabel('Staff').uncheck();
   await expect(annsGroups.getByLabel('Staff')).not.toBeChecked();
-  await ann.getByRole('button', { name: 'Ask' }).click();
+  await ask(ann, question);
   await expect(ann.getByText(/couldn’t find this/)).toBeVisible();
   await ann.getByRole('link', { name: 'Files' }).click();
   await expect(ann.getByText('No files are shared with you yet.')).toBeVisible();

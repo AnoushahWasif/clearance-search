@@ -62,7 +62,10 @@ function Upload({ groups, onDone }: { groups: Group[]; onDone: () => Promise<voi
         legend="Who can open it"
         groups={groups}
         chosen={chosen}
-        onChange={(id, on) => setChosen((old) => (on ? [...old, id] : old.filter((other) => other !== id)))}
+        onChange={(id, on) => {
+          setChosen((old) => (on ? [...old, id] : old.filter((other) => other !== id)));
+          return undefined;
+        }}
       />
       <Problem>{error}</Problem>
       {done && <p role="status">{done}</p>}
@@ -115,13 +118,14 @@ export function Files({ isAdmin }: { isAdmin: boolean }) {
       {data?.docs.length === 0 && (
         <p className="quiet">{isAdmin ? 'No files yet.' : 'No files are shared with you yet. Ask an admin.'}</p>
       )}
+      {isAdmin && data && data.docs.length > 0 && <h2>Who can open what</h2>}
       <ul className="rows">
         {data?.docs.map((doc) =>
           isAdmin ? (
             <FileRow key={doc.id} doc={doc} groups={data.groups} onDone={reload} />
           ) : (
             <li key={doc.id}>
-              <h3>{doc.title}</h3>
+              <h2>{doc.title}</h2>
               <p className="quiet">Shared with {doc.groups.map((id) => names.get(id)).join(', ')}</p>
             </li>
           ),

@@ -165,6 +165,7 @@ export function People({ myId }: { myId: string }) {
             <Groups groups={data.groups} onDone={reload} />
             <AddPerson onDone={reload} />
           </div>
+          <h2>People</h2>
           <ul className="rows">
             {data.people.map((person) => (
               <PersonRow

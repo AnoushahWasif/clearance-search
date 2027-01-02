@@ -100,7 +100,7 @@ function Result({ answer }: { answer: Answer }) {
         )}
       </section>
       <section aria-label="Passages">
-        <h3>From your files</h3>
+        <h2>From your files</h2>
         <Passages passages={answer.sources} active={active} />
       </section>
     </div>
